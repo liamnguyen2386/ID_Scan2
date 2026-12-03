@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ID Scan</title>
+<meta name="theme-color" content="#0a6be0">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--blue:#0a6be0;--teal:#05a89b;--cyan:#00f0ff;--ink:#12263f;--mute:#5d6f86;--line:#dbe5f0;--soft:#f3f8fd;--ok:#0a8f6a;--warn:#b86e00;--err:#c93a3a}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--ink);background:#fff;-webkit-tap-highlight-color:transparent}
+main{max-width:440px;margin:0 auto;min-height:100%;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column}
+.logo{display:block;width:min(260px,70%);margin:24px auto 6px}
+.view{display:none;flex:1;flex-direction:column}.view.on{display:flex}
+h1{font-size:1.2rem;margin:16px 0 6px}p{color:var(--mute);line-height:1.5;margin:0 0 14px}
+input[type=text]{width:100%;margin:6px 0 14px;padding:14px;border:1.5px solid var(--line);border-radius:12px;font-size:1rem;background:var(--soft)}
+input:focus,button:focus-visible{outline:3px solid #8cc2ff;outline-offset:2px}
+.btn{width:100%;padding:15px;border:0;border-radius:14px;font-size:1.05rem;font-weight:700;color:#fff;background:linear-gradient(120deg,var(--blue),var(--teal));cursor:pointer;margin-bottom:12px}
+.btn.alt{background:#fff;color:var(--blue);border:1.5px solid var(--blue)}.btn:disabled{opacity:.6}
+.link{background:none;border:0;color:var(--blue);font-size:.88rem;padding:8px 6px;cursor:pointer}
+.scan{position:relative;overflow:hidden;margin:26px 0 16px;padding:34px 16px;font-size:1.3rem;border-radius:22px;box-shadow:0 10px 26px rgba(10,107,224,.28)}
+.scan::after{content:"";position:absolute;left:8%;right:8%;height:3px;border-radius:3px;background:var(--cyan);box-shadow:0 0 12px var(--cyan);top:20%;animation:sw 2.6s ease-in-out infinite}
+@keyframes sw{50%{top:78%}}@media (prefers-reduced-motion:reduce){.scan::after{animation:none;top:50%}}
+.co{font-weight:700;font-size:1.05rem;text-align:center}.status{display:flex;justify-content:space-between;gap:8px;color:var(--mute);font-size:.82rem}
+.recent{list-style:none;margin:8px 0 0;padding:0}.recent li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+.recent small{color:var(--mute)}.tag-ok{color:var(--ok)}.tag-dup{color:var(--warn)}.tag-err{color:var(--err)}
+.msg{min-height:1.2em;color:var(--err);font-size:.9rem;margin:6px 0}.foot{margin-top:auto;display:flex;flex-wrap:wrap;justify-content:center}
+#sheet{position:fixed;inset:0;display:none;background:rgba(18,38,63,.45);align-items:flex-end;justify-content:center}#sheet.on{display:flex}
+.card{width:100%;max-width:440px;background:#fff;border-radius:22px 22px 0 0;padding:22px 20px max(20px,env(safe-area-inset-bottom));border-top:6px solid var(--ok)}
+.card.dup{border-color:var(--warn)}.card.err{border-color:var(--err)}.card h2{margin:0 0 4px;font-size:1.2rem}
+.card dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:14px 0 18px;font-size:.92rem;word-break:break-word}.card dt{color:var(--mute)}.card dd{margin:0}
+</style>
+</head>
+<body>
+<main>
+<img class="logo" src="logo.png" alt="ID Scan">
+<div id="note" class="msg" role="alert"></div>
+
+<section id="v-login" class="view">
+  <h1>Đăng nhập</h1>
+  <p>Đăng nhập bằng tài khoản Google. Dữ liệu quét được lưu trong Google Drive của công ty bạn, không qua máy chủ nào khác.</p>
+  <button id="signin" class="btn">Đăng nhập bằng Google</button>
+  <p style="font-size:.85rem"><a href="privacy.html">Chính sách quyền riêng tư</a></p>
+</section>
+
+<section id="v-setup" class="view">
+  <h1>Thiết lập</h1>
+  <p>Quản trị viên: tạo tệp Google Sheets cho công ty. Tệp nằm trong Google Drive của bạn.</p>
+  <input id="cname" type="text" placeholder="Tên công ty" autocomplete="organization">
+  <button id="create" class="btn">Tạo Google Sheets</button>
+  <p>Người quét: chọn tệp "ID Scan" mà quản trị viên đã chia sẻ cho email của bạn.</p>
+  <button id="join" class="btn alt">Chọn tệp được chia sẻ</button>
+  <button id="out1" class="link">Đăng xuất</button>
+</section>
+
+<section id="v-home" class="view">
+  <div id="co" class="co"></div>
+  <button id="scan" class="btn scan">Scan QR</button>
+  <input id="file" type="file" accept="image/*" capture="environment" hidden>
+  <div class="status"><span id="who"></span><span id="sync"></span></div>
+  <ul id="recent" class="recent"></ul>
+  <div class="foot">
+    <button id="resync" class="link">Đồng bộ lại</button>
+    <button id="open" class="link">Mở Google Sheets</button>
+    <button id="invite" class="link adm">Mời người quét</button>
+    <button id="rebuild" class="link adm">Lập lại chỉ mục</button>
+    <button id="out2" class="link">Đăng xuất</button>
+  </div>
+</section>
+</main>
+<div id="sheet" role="dialog" aria-modal="true"><div id="card" class="card"></div></div>
+
+<script src="config.js"></script>
+<script src="jsQR.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://apis.google.com/js/api.js" async defer></script>
+<script>
+(()=>{
+const C=window.CONFIG,LS=localStorage,$=s=>document.querySelector(s),enc=encodeURIComponent;
+const SCOPE="https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email";
+const SH="https://sheets.googleapis.com/v4/spreadsheets",DR="https://www.googleapis.com/drive/v3",TZ="Asia/Ho_Chi_Minh";
+const COLS={1:5,2:11,3:1,4:4,5:3,6:6,7:7},C_TIME=9,C_USER=10,MAXC=11,SLASH=[4,7],MONTH_RE=/^(0[1-9]|1[0-2])-\d{4}$/;
+const LABELS=[1,2,3,4,5,6,7].map(n=>"Trường "+n);
+const S={tok:"",exp:0,email:LS.getItem("ids_email")||"",sid:LS.getItem("ids_sid")||"",cfg:null,admin:false,hashes:new Set(),titles:new Set()};
+let recent=JSON.parse(LS.getItem("ids_recent")||"[]"),tc=null;
+
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const note=t=>{$("#note").textContent=t||""};
+const show=id=>document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id===id));
+const nowVN=()=>{const s=new Date().toLocaleString("sv-SE",{timeZone:TZ});return{t:s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4)+" "+s.slice(11),m:s.slice(5,7)+"-"+s.slice(0,4)}};
+const slashText=v=>{const s=String(v).trim().replace(/^'/,"");return /^\d{8}$/.test(s)?s.slice(0,2)+"/"+s.slice(2,4)+"/"+s.slice(4):s};
+const normKey=v=>{const s=String(v).replace(/\s+/g,"").toUpperCase();return /^\d+$/.test(s)?(s.replace(/^0+/,"")||"0"):s};
+const hk=async k=>"k"+[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(k))).slice(0,16)].map(x=>x.toString(16).padStart(2,"0")).join("");
+const rng=(t,r)=>enc("'"+t+"'!"+r);
+
+async function api(url,opt={}){
+  if(!S.tok||Date.now()>S.exp)throw{auth:1};
+  const r=await fetch(url,{...opt,headers:{Authorization:"Bearer "+S.tok,"Content-Type":"application/json"}});
+  if(r.status===401){S.exp=0;throw{auth:1}}
+  if(!r.ok){throw{status:r.status,msg:await r.text()}}
+  return r.json();
+}
+const vget=(t,r)=>api(`${SH}/${S.sid}/values/${rng(t,r)}`);
+const vput=(t,r,v)=>api(`${SH}/${S.sid}/values/${rng(t,r)}?valueInputOption=RAW`,{method:"PUT",body:JSON.stringify({values:v})});
+const vapp=(t,r,v)=>api(`${SH}/${S.sid}/values/${rng(t,r)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,{method:"POST",body:JSON.stringify({values:[v]})});
+
+// ----- Đăng nhập Google -----
+function initGoogle(){
+  if(tc||!window.google||!google.accounts)return;
+  tc=google.accounts.oauth2.initTokenClient({client_id:C.CLIENT_ID,scope:SCOPE,callback:onToken,error_callback:()=>note("Không đăng nhập được Google. Thử lại.")});
+}
+function signIn(){
+  initGoogle();if(!tc){note("Chưa tải được dịch vụ Google. Kiểm tra mạng.");return}
+  tc.requestAccessToken({prompt:S.email?"":"select_account",login_hint:S.email||undefined});
+}
+async function onToken(r){
+  if(r.error){note("Không đăng nhập được Google.");return}
+  S.tok=r.access_token;S.exp=Date.now()+(r.expires_in-60)*1000;note("");
+  try{
+    if(!S.email){const u=await fetch("https://www.googleapis.com/oauth2/v3/userinfo",{headers:{Authorization:"Bearer "+S.tok}}).then(x=>x.json());S.email=(u.email||"").toLowerCase();LS.setItem("ids_email",S.email)}
+    S.sid?openSheet():show("v-setup");
+  }catch(e){note("Không lấy được thông tin tài khoản.")}
+}
+function signOut(){
+  if(S.tok&&window.google)try{google.accounts.oauth2.revoke(S.tok)}catch(e){}
+  ["ids_email","ids_sid","ids_recent"].forEach(k=>LS.removeItem(k));
+  Object.assign(S,{tok:"",exp:0,email:"",sid:"",cfg:null,admin:false});S.hashes=new Set();S.titles=new Set();recent=[];show("v-login");
+}
+
+// ----- Tạo / mở tệp Google Sheets -----
+async function createSheet(){
+  const name=$("#cname").value.trim();if(!name){note("Nhập tên công ty.");return}
+  $("#create").disabled=true;note("");
+  try{
+    const f=await api(SH,{method:"POST",body:JSON.stringify({properties:{title:"ID Scan – "+name,locale:"vi_VN",timeZone:TZ},sheets:[{properties:{title:"Cấu hình"}},{properties:{title:"Chỉ mục",hidden:true}}]})});
+    S.sid=f.spreadsheetId;LS.setItem("ids_sid",S.sid);
+    await api(`${SH}/${S.sid}/values:batchUpdate`,{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data:[
+      {range:"'Cấu hình'!A1:B4",values:[["Công ty",name],["Dấu ngăn cách","|"],["Số trường","7"],["Quản trị",S.email]]},
+      {range:"'Chỉ mục'!A1:D1",values:[["Mã băm","Sheet","Dòng","Thời gian"]]}]})});
+    await openSheet();
+  }catch(e){S.sid="";LS.removeItem("ids_sid");fail(e,"Không tạo được tệp Google Sheets.")}
+  $("#create").disabled=false;
+}
+function pick(){
+  initGoogle();gapi.load("picker",()=>{
+    const v=new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setIncludeFolders(false).setQuery("ID Scan");
+    new google.picker.PickerBuilder().addView(v).setOAuthToken(S.tok).setDeveloperKey(C.API_KEY).setAppId(C.APP_ID)
+      .setCallback(d=>{if(d.action==="picked"){S.sid=d.docs[0].id;LS.setItem("ids_sid",S.sid);openSheet()}}).build().setVisible(true);
+  });
+}
+async function openSheet(){
+  note("Đang mở…");
+  try{
+    const [c,m]=await Promise.all([vget("Cấu hình","A1:B4"),api(`${SH}/${S.sid}?fields=sheets.properties.title`)]);
+    const v=(c.values||[]).map(r=>r[1]||"");
+    if(!v[0]||!v[3])throw{status:400};
+    S.cfg={name:v[0],delim:v[1]||"|",n:+v[2]||7,admin:v[3].toLowerCase()};S.admin=S.cfg.admin===S.email;
+    S.titles=new Set(m.sheets.map(s=>s.properties.title));
+    await loadIndex();note("");home();
+  }catch(e){S.sid="";LS.removeItem("ids_sid");show("v-setup");fail(e,"Không mở được tệp. Chọn lại tệp ID Scan được chia sẻ.")}
+}
+function fail(e,def){note(e&&e.auth?"Phiên đăng nhập hết hạn. Đăng nhập lại.":(e&&e.status===403?"Chưa có quyền với tệp này.":def));if(e&&e.auth)show("v-login")}
+
+// ----- Chỉ mục kiểm tra trùng -----
+async function loadIndex(){
+  const r=await vget("Chỉ mục","A2:A"),list=(r.values||[]).map(x=>x[0]);
+  S.hashes=new Set(list);return list;
+}
+async function rebuild(){
+  if(!confirm("Lập lại chỉ mục từ các sheet tháng? Dùng sau khi sửa hoặc xóa dòng thủ công."))return;
+  note("Đang lập lại chỉ mục…");
+  try{
+    const m=await api(`${SH}/${S.sid}?fields=sheets.properties.title`),rows=[],seen=new Set();
+    for(const t of m.sheets.map(s=>s.properties.title).filter(t=>MONTH_RE.test(t))){
+      const r=await vget(t,"E3:E");let i=3;
+      for(const x of (r.values||[])){if(x[0]){const h=await hk(normKey(x[0]));if(!seen.has(h)){seen.add(h);rows.push([h,t,i,""])}}i++}
+    }
+    await api(`${SH}/${S.sid}/values/${rng("Chỉ mục","A2:D")}:clear`,{method:"POST",body:"{}"});
+    if(rows.length)await vput("Chỉ mục","A2",rows);
+    await loadIndex();$("#sync").textContent=S.hashes.size+" bản ghi";note("Đã lập lại chỉ mục: "+rows.length+" bản ghi.");
+  }catch(e){fail(e,"Không lập lại được chỉ mục.")}
+}
+async function invite(){
+  const em=(prompt("Email Google của người quét:")||"").trim();if(!em)return;
+  try{
+    await api(`${DR}/files/${S.sid}/permissions?sendNotificationEmail=true&emailMessage=${enc("Bạn được mời quét thẻ bằng ứng dụng ID Scan. Mở ứng dụng, chọn 'Chọn tệp được chia sẻ' và chọn tệp này.")}`,{method:"POST",body:JSON.stringify({type:"user",role:"writer",emailAddress:em})});
+    note("Đã mời "+em+".");
+  }catch(e){fail(e,"Không mời được "+em+".")}
+}
+
+// ----- Ghi dữ liệu -----
+async function ensureMonth(m){
+  if(S.titles.has(m))return;
+  let created=true;
+  try{await api(`${SH}/${S.sid}:batchUpdate`,{method:"POST",body:JSON.stringify({requests:[{addSheet:{properties:{title:m,gridProperties:{frozenRowCount:2}}}}]})})}
+  catch(e){if(e.status===400&&/already exists/i.test(e.msg||""))created=false;else throw e}
+  if(created){
+    const h=Array(MAXC).fill("");for(const n in COLS)h[COLS[n]-1]="Trường "+n;h[C_TIME-1]="Thời gian nhập";h[C_USER-1]="Người nhập";
+    await vput(m,"A2:K2",[h]);
+  }
+  S.titles.add(m);
+}
+async function save(f){
+  const h=await hk(normKey(f[0]));
+  await loadIndex();
+  if(S.hashes.has(h))return{dup:1};
+  const{t,m}=nowVN(),row=Array(MAXC).fill("");
+  for(const n in COLS){const v=f[n-1];row[COLS[n]-1]=SLASH.includes(+n)?slashText(v):String(v)}
+  row[C_TIME-1]=t;row[C_USER-1]=S.email;
+  await ensureMonth(m);
+  const a=await vapp(m,"A2:K2",row),mrow=+/!\w*?(\d+):/.exec(a.updates.updatedRange)[1];
+  const ia=await vapp("Chỉ mục","A1:D1",[h,m,mrow,t]),irow=+/!\w*?(\d+):/.exec(ia.updates.updatedRange)[1];
+  const list=await loadIndex();
+  if(list.indexOf(h)+2<irow){await vput(m,"L"+mrow,[["TRÙNG"]]);return{dup:1,late:1}}
+  return{ok:1};
+}
+
+// ----- Quét QR -----
+async function bitmapOf(file){
+  try{return await createImageBitmap(file,{imageOrientation:"from-image"})}catch(e){}
+  return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file)});
+}
+async function decode(file){
+  const bmp=await bitmapOf(file);
+  if("BarcodeDetector" in window){try{const r=await new BarcodeDetector({formats:["qr_code"]}).detect(bmp);if(r.length)return r[0].rawValue}catch(e){}}
+  const W=bmp.width||bmp.naturalWidth,H=bmp.height||bmp.naturalHeight;
+  for(const max of[1600,1000,2200,640]){
+    const s=Math.min(1,max/Math.max(W,H)),w=Math.round(W*s),h=Math.round(H*s),cv=document.createElement("canvas");cv.width=w;cv.height=h;
+    const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(bmp,0,0,w,h);
+    const r=jsQR(cx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:"attemptBoth"});if(r&&r.data)return r.data;
+  }
+  return null;
+}
+function sheet(kind,title,fields,text){
+  const rows=fields?fields.map((v,i)=>`<dt>${LABELS[i]}</dt><dd>${esc(v)}</dd>`).join(""):"";
+  $("#card").className="card "+kind;
+  $("#card").innerHTML=`<h2>${esc(title)}</h2>${text?`<p>${esc(text)}</p>`:""}${rows?`<dl>${rows}</dl>`:""}<button class="btn" id="close">Đóng</button>`;
+  $("#sheet").classList.add("on");$("#close").onclick=()=>$("#sheet").classList.remove("on");
+}
+function renderRecent(){$("#recent").innerHTML=recent.map(r=>`<li><span>${esc(r.k)}<br><small>${esc(r.t)}</small></span><span class="tag-${r.s}">${{ok:"Đã ghi",dup:"Trùng",err:"Lỗi"}[r.s]}</span></li>`).join("")}
+function pushRecent(key,s){recent.unshift({k:key.length>4?"•••• "+key.slice(-4):key,s,t:nowVN().t});recent=recent.slice(0,8);LS.setItem("ids_recent",JSON.stringify(recent));renderRecent()}
+function home(){
+  show("v-home");$("#co").textContent=S.cfg.name;$("#who").textContent=S.email+(S.admin?" (quản trị)":"");
+  $("#sync").textContent=S.hashes.size+" bản ghi";document.querySelectorAll(".adm").forEach(e=>e.hidden=!S.admin);renderRecent();
+}
+async function handle(file){
+  $("#scan").disabled=true;
+  try{
+    const text=await decode(file);
+    if(!text){sheet("err","Không đọc được mã QR","","Chụp lại gần hơn, đủ sáng, giữ mã nằm gọn trong khung ảnh.");return}
+    const p=text.split(S.cfg.delim).map(x=>x.trim());
+    if(p.length<S.cfg.n){sheet("err","Mã QR không đúng định dạng","",`Cần ${S.cfg.n} trường, đọc được ${p.length}.`);return}
+    const f=p.slice(0,S.cfg.n);if(!f[0]){sheet("err","Mã QR thiếu số thẻ",f);return}
+    const r=await save(f);
+    if(r.ok){pushRecent(f[0],"ok");$("#sync").textContent=S.hashes.size+" bản ghi";sheet("ok","Đã ghi",f)}
+    else{pushRecent(f[0],"dup");sheet("dup","Đã quét trước đó",f,r.late?"Có người vừa quét mã này cùng lúc. Dòng của bạn được đánh dấu TRÙNG trong sheet.":"Bản ghi này không được ghi lại.")}
+  }catch(e){
+    if(e&&e.auth){sheet("err","Phiên đăng nhập hết hạn","","Bấm Đăng nhập lại ở bước tiếp theo.");S.exp=0}
+    else if(e&&e.status===403)sheet("err","Chưa có quyền ghi","","Nhờ quản trị viên chia sẻ tệp cho email của bạn với quyền chỉnh sửa, rồi chọn lại tệp.");
+    else sheet("err","Chưa ghi được","","Kiểm tra mạng rồi quét lại. Mã chưa được lưu.");
+  }finally{$("#scan").disabled=false;$("#file").value=""}
+}
+
+$("#signin").onclick=signIn;$("#create").onclick=createSheet;$("#join").onclick=pick;
+$("#out1").onclick=signOut;$("#out2").onclick=signOut;
+$("#scan").onclick=()=>{if(!S.tok||Date.now()>S.exp){note("Phiên hết hạn. Chọn tài khoản Google rồi bấm Scan QR lại.");signIn();return}note("");$("#file").click()};
+$("#file").onchange=e=>{const f=e.target.files[0];if(f)handle(f)};
+$("#resync").onclick=async()=>{try{await loadIndex();$("#sync").textContent=S.hashes.size+" bản ghi"}catch(e){fail(e,"Chưa đồng bộ được.")}};
+$("#open").onclick=()=>window.open("https://docs.google.com/spreadsheets/d/"+S.sid,"_blank","noopener");
+$("#invite").onclick=invite;$("#rebuild").onclick=rebuild;
+window.addEventListener("load",initGoogle);
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+show("v-login");
+if(S.sid&&S.email)$("#signin").textContent="Tiếp tục với "+S.email;
+})();
+</script>
+</body>
+</html>
